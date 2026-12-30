@@ -95,12 +95,11 @@ function schrijf(bytes) {
   const taak = rij.then(async () => {
     log("-> " + bytes.map(b => b.toString(16).padStart(2, "0")).join(""));
     let wekker;
-    const code = new Promise((ok, mis) => {
-      wachtend = { nr: bytes[0], klaar: ok };
-      wekker = setTimeout(() => mis(new Error("geen antwoord van de band")), 3000);
-    });
-    code.catch(() => {});
-    try { return await Promise.race([code, stuurpunt.writeValueWithResponse(new Uint8Array(bytes)).then(() => code)]); }
+    const code = new Promise(ok => { wachtend = { nr: bytes[0], klaar: ok }; });
+    const teLaat = new Promise((ok, mis) => { wekker = setTimeout(() => mis(new Error("geen antwoord van de band")), 3000); });
+    // Wachten tot het schrijven klaar is EN de band geantwoord heeft: het antwoord kan eerst komen,
+    // en dan weigert Chrome de volgende opdracht ("GATT operation already in progress").
+    try { return await Promise.race([stuurpunt.writeValueWithResponse(new Uint8Array(bytes)).then(() => code), teLaat]); }
     finally { clearTimeout(wekker); wachtend = null; }
   });
   rij = taak.catch(() => {});
