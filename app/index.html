@@ -21,7 +21,8 @@
   select, input { width: 100%; padding: 11px; background: #1c222b; }
   #datum { flex: 1; text-align: center; align-self: center; font-weight: 600; }
   #alarm { position: sticky; top: 0; z-index: 7; background: #c62828; font-size: 1.3rem; font-weight: 700; padding: 14px; border-radius: 10px; margin-bottom: 8px; }
-  #melding { min-height: 1.3em; color: #f5c063; margin-bottom: 8px; }
+  #melding { color: #f5c063; margin-bottom: 6px; }
+  #melding:empty { margin: 0; }
   .cijfers { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 8px; }
   .vak { background: #1c222b; border-radius: 10px; padding: 6px 8px; }
   .vak small { display: block; color: #9aa5b4; font-size: .7rem; }
@@ -35,7 +36,7 @@
   .blok .rij button { font-size: 1.4rem; padding: 10px 0; }
   .volgend { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; color: #9aa5b4; font-size: .95rem; }
   .volgend i { flex: 0 0 6px; height: 22px; border-radius: 3px; }
-  canvas { width: 100%; height: 130px; display: block; background: #1c222b; border-radius: 10px; margin: 8px 0; }
+  canvas { width: 100%; height: 64px; display: block; background: #1c222b; border-radius: 10px; margin: 0 0 6px; }
   #onder { position: fixed; left: 0; right: 0; bottom: 0; background: #12161c; padding: 8px 10px 10px; border-top: 1px solid #2a3240; z-index: 6; }
   #onder .rij { margin-bottom: 8px; }
   #stop { width: 100%; font-size: 1.6rem; font-weight: 700; padding: 14px; }
@@ -64,6 +65,7 @@
 <button id="hervat" class="oranje" hidden style="width:100%;margin-bottom:8px">Verder met je onderbroken training</button>
 <div id="melding"></div>
 
+<canvas id="grafiek"></canvas>
 <div class="cijfers">
   <div class="vak"><small>km/u</small><b id="snelheid">-</b></div>
   <div class="vak"><small>min/km</small><b id="tempo">-</b></div>
@@ -86,7 +88,6 @@
   </div>
 </div>
 <div id="volgende"></div>
-<canvas id="grafiek"></canvas>
 <div class="rij"><button id="versturen" hidden>Training nu versturen</button></div>
 <details>
   <summary>Verslag (bij een probleem)</summary>
