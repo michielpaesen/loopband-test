@@ -53,6 +53,8 @@
   .venster > div { margin: auto; background: #1c222b; border-radius: 14px; padding: 18px; width: 100%; max-width: 420px; }
   .venster p { line-height: 1.4; white-space: pre-line; }
   .venster input { background: #12161c; margin-bottom: 8px; }
+  .vink { display: flex; gap: 10px; align-items: center; padding: 6px 0 14px; line-height: 1.4; }
+  .venster .vink input { flex: 0 0 24px; width: 24px; height: 24px; margin: 0; }
   pre { background: #000; color: #a7f3d0; padding: 8px; border-radius: 10px; font-size: .7rem; white-space: pre-wrap; word-break: break-all; max-height: 40vh; overflow: auto; }
   summary { color: #9aa5b4; padding: 8px 0; }
 </style>
@@ -127,6 +129,7 @@
   <p>Je gegevens van intervals.icu (Settings, onderaan bij Developer Settings). Ze blijven alleen op deze gsm staan.</p>
   <input id="atleet" placeholder="Athlete ID (bv. i123456)" autocomplete="off" autocapitalize="off">
   <input id="sleutel" type="password" placeholder="API key" autocomplete="off">
+  <label class="vink"><input id="horloge" type="checkbox"><span>Ik neem op met mijn horloge. De training niet naar intervals.icu sturen.</span></label>
   <p id="accountmelding"></p>
   <div class="rij"><button id="bewaar" class="groen">Bewaar</button><button id="afmeld">Afmelden</button></div>
   <button id="sluit" style="width:100%">Sluiten</button>
@@ -683,9 +686,12 @@ async function regel(nu) {
 // ==== opnemen en versturen (zoals opname.py) ======================================
 let opname = lees("opname", null), opnameOp = 0, verstuurBezig = false;
 
+// met een horloge staat de training er al: niets opnemen en niets sturen (anders dubbel)
+const metHorloge = () => lees("horloge", false);
+
 function neemOp() {
   const b = s.blokken[s.nr];
-  if (!s.onthoud || !b.bron) return;
+  if (metHorloge() || !s.onthoud || !b.bron) return;
   if (!opname) {
     const nu = new Date();
     opname = { id: nu.toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15), start: nu.getTime(),
@@ -751,7 +757,7 @@ function rondAf() {
 }
 
 async function verstuur() {
-  if (verstuurBezig || !account() || !lees("ritten", []).length) return;
+  if (verstuurBezig || metHorloge() || !account() || !lees("ritten", []).length) return;
   verstuurBezig = true;
   const basis = `${SITE}/athlete/${encodeURIComponent(account().atleet)}`;
   for (const rit of lees("ritten", [])) {
@@ -1015,9 +1021,18 @@ el("kopieer").addEventListener("click", async () => {
 el("account").addEventListener("click", () => {
   const a = account();
   el("atleet").value = a ? a.atleet : "";
+  el("horloge").checked = metHorloge();
   el("sleutel").value = "";
   el("accountmelding").textContent = a ? "Aangemeld." : "";
   el("aanmelden").hidden = false;
+});
+// meteen bewaard, zonder de sleutel opnieuw te moeten intypen
+el("horloge").addEventListener("change", () => {
+  const aan = el("horloge").checked;
+  if (aan && (opname || lees("ritten", []).length) && !confirm("Er wacht nog een training die niet verstuurd is. Weggooien?")) { el("horloge").checked = false; return; }
+  zet("horloge", aan || null);
+  if (aan) { opname = null; zet("opname", null); zet("ritten", null); }
+  el("accountmelding").textContent = aan ? "Bewaard: er wordt niets meer gestuurd." : "Bewaard: je trainingen worden gestuurd.";
 });
 el("sluit").addEventListener("click", () => { el("aanmelden").hidden = true; });
 el("afmeld").addEventListener("click", () => { zet("account", null); el("sleutel").value = ""; el("accountmelding").textContent = "Afgemeld. De sleutel is gewist."; laadDag(); });
