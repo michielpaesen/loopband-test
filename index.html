@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Loopbandtest</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #111827; color: #f9fafb; }
+  h1 { font-size: 1.3rem; margin: 0 0 8px; }
+  p, li { line-height: 1.4; color: #d1d5db; }
+  button { width: 100%; padding: 16px; margin: 6px 0; font-size: 1.1rem; border: 0; border-radius: 10px; background: #2563eb; color: #fff; }
+  button.tweede { background: #374151; }
+  button:disabled { opacity: .5; }
+  #stand { font-size: 1.2rem; font-weight: 600; margin: 12px 0; }
+  .cijfers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .vak { background: #1f2937; border-radius: 10px; padding: 10px; }
+  .vak small { color: #9ca3af; display: block; }
+  .vak b { font-size: 1.7rem; }
+  pre { background: #000; color: #a7f3d0; padding: 10px; border-radius: 10px; font-size: .75rem; white-space: pre-wrap; word-break: break-all; max-height: 40vh; overflow: auto; }
+</style>
+</head>
+<body>
+<h1>Loopbandtest (alleen lezen)</h1>
+<p>Deze pagina stuurt niets naar de loopband. Je bedient de band zelf.</p>
+<ol>
+  <li>Sluit het loopbandprogramma op de laptop.</li>
+  <li>Zet bluetooth op de gsm aan en de loopband aan.</li>
+  <li>Tik op <b>Verbind met loopband</b> en kies <b>FitRun 70i</b>.</li>
+  <li>Laat deze pagina op het scherm staan.</li>
+</ol>
+<button id="verbind">Verbind met loopband</button>
+<div id="stand">Niet verbonden</div>
+<div class="cijfers">
+  <div class="vak"><small>Snelheid (km/u)</small><b id="snelheid">-</b></div>
+  <div class="vak"><small>Helling (%)</small><b id="helling">-</b></div>
+  <div class="vak"><small>Verbonden tijd</small><b id="tijd">0:00</b></div>
+  <div class="vak"><small>Langste stilte (s)</small><b id="gat">0.0</b></div>
+  <div class="vak"><small>Berichten</small><b id="aantal">0</b></div>
+  <div class="vak"><small>Verbinding weg</small><b id="weg">0</b></div>
+</div>
+<button id="kopieer" class="tweede">Kopieer verslag</button>
+<pre id="verslag"></pre>
+
+<script>
+"use strict";
+const NAAM = "FitRun 70i";
+const DIENST = 0x1826, DATA = 0x2acd, BEREIK_SNELHEID = 0x2ad4, BEREIK_HELLING = 0x2ad5;
+const STIL = 2;                     // s zonder bericht: noteren
+const el = id => document.getElementById(id);
+const regels = [];
+let toestel = null, verbonden = false, laatste = 0, grootste = 0, aantal = 0, weg = 0;
+let sinds = 0, totaal = 0, stilGemeld = false, slot = null;
+
+function log(tekst) {
+  const t = new Date();
+  const p = n => String(n).padStart(2, "0");
+  regels.push(`${p(t.getDate())}-${p(t.getMonth() + 1)} ${p(t.getHours())}:${p(t.getMinutes())}:${p(t.getSeconds())}  ${tekst}`);
+  el("verslag").textContent = regels.slice(-200).join("\n");
+  el("verslag").scrollTop = el("verslag").scrollHeight;
+}
+
+// Zelfde uitlezing als het laptopprogramma (FTMS, loopbandbericht)
+function leesData(v) {
+  const uit = { snelheid: null, helling: null };
+  if (v.byteLength < 2) return uit;
+  const vlaggen = v.getUint16(0, true);
+  let plaats = 2;
+  if (!(vlaggen & 0x01)) {
+    if (v.byteLength >= plaats + 2) uit.snelheid = v.getUint16(plaats, true) / 100;
+    plaats += 2;
+  }
+  if (vlaggen & 0x02) plaats += 2;
+  if (vlaggen & 0x04) plaats += 3;
+  if (vlaggen & 0x08 && v.byteLength >= plaats + 2) uit.helling = v.getInt16(plaats, true) / 10;
+  return uit;
+}
+
+function bericht(e) {
+  const v = e.target.value, nu = performance.now();
+  if (laatste) {
+    const gat = (nu - laatste) / 1000;
+    if (gat > grootste) grootste = gat;
+    if (gat > STIL) log(`${gat.toFixed(1)} s geen berichten van de band gehad`);
+  }
+  laatste = nu; stilGemeld = false; aantal++;
+  const d = leesData(v);
+  if (d.snelheid !== null) el("snelheid").textContent = d.snelheid.toFixed(1);
+  if (d.helling !== null) el("helling").textContent = d.helling.toFixed(1);
+  el("aantal").textContent = aantal;
+  el("gat").textContent = grootste.toFixed(1);
+  if (aantal <= 3 || aantal % 120 === 0) {
+    const hex = Array.from(new Uint8Array(v.buffer, v.byteOffset, v.byteLength), b => b.toString(16).padStart(2, "0")).join("");
+    log(`bericht ${aantal}: ${hex} (${d.snelheid} km/u, ${d.helling} %)`);
+  }
+}
+
+function verbroken() {
+  if (!verbonden) return;
+  verbonden = false; weg++;
+  totaal += performance.now() - sinds;
+  el("weg").textContent = weg;
+  el("stand").textContent = "Verbinding weg. Ik probeer opnieuw...";
+  log("verbinding verbroken");
+  opnieuw();
+}
+
+async function koppel() {
+  const server = await toestel.gatt.connect();
+  const dienst = await server.getPrimaryService(DIENST);
+  for (const [nr, naam] of [[BEREIK_SNELHEID, "snelheid"], [BEREIK_HELLING, "helling"]]) {
+    try {
+      const v = await (await dienst.getCharacteristic(nr)).readValue();
+      const deel = naam === "snelheid" ? 100 : 10;
+      log(`bereik ${naam}: ${v.getInt16(0, true) / deel} tot ${v.getInt16(2, true) / deel}`);
+    } catch (fout) { log(`bereik ${naam} niet gelezen: ${fout.message}`); }
+  }
+  const data = await dienst.getCharacteristic(DATA);
+  data.removeEventListener("characteristicvaluechanged", bericht);
+  data.addEventListener("characteristicvaluechanged", bericht);
+  await data.startNotifications();
+  verbonden = true; laatste = 0; stilGemeld = false; sinds = performance.now();
+  el("stand").textContent = "Verbonden";
+  log(`verbonden met ${toestel.name}`);
+}
+
+async function opnieuw() {
+  for (let poging = 1; poging <= 5; poging++) {
+    await new Promise(r => setTimeout(r, 2000));
+    if (verbonden) return;
+    try { await koppel(); return; }
+    catch (fout) { log(`opnieuw verbinden mislukt (${poging}/5): ${fout.message}`); }
+  }
+  el("stand").textContent = "Opnieuw verbinden lukt niet. Tik op Verbind.";
+  el("verbind").disabled = false;
+}
+
+async function schermAanHouden() {
+  try { if (navigator.wakeLock) slot = await navigator.wakeLock.request("screen"); }
+  catch (fout) { log(`scherm aanhouden lukt niet: ${fout.message}`); }
+}
+
+el("verbind").addEventListener("click", async () => {
+  el("verbind").disabled = true;
+  el("stand").textContent = "Zoeken...";
+  try {
+    toestel = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: NAAM }], optionalServices: [DIENST] });
+    toestel.addEventListener("gattserverdisconnected", verbroken);
+    await schermAanHouden();
+    await koppel();
+  } catch (fout) {
+    el("stand").textContent = "Verbinden mislukt. Probeer opnieuw.";
+    el("verbind").disabled = false;
+    log(`verbinden mislukt: ${fout.message}`);
+  }
+});
+
+el("kopieer").addEventListener("click", async () => {
+  const kop = `Loopbandtest gsm\n${navigator.userAgent}\nverbonden ${el("tijd").textContent}, berichten ${aantal}, langste stilte ${grootste.toFixed(1)} s, verbinding weg ${weg} keer\n\n`;
+  try { await navigator.clipboard.writeText(kop + regels.join("\n")); el("kopieer").textContent = "Gekopieerd. Plak het in een bericht."; }
+  catch (fout) { el("verslag").textContent = kop + regels.join("\n"); el("kopieer").textContent = "Kopiëren lukt niet. Selecteer de tekst hieronder."; }
+});
+
+document.addEventListener("visibilitychange", () => {
+  log(document.visibilityState === "visible" ? "pagina weer op het scherm" : "pagina niet meer op het scherm");
+  if (document.visibilityState === "visible" && toestel) schermAanHouden();
+});
+
+setInterval(() => {
+  const nu = performance.now();
+  const s = Math.floor((totaal + (verbonden ? nu - sinds : 0)) / 1000);
+  el("tijd").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  // ook een stilte noteren die nog niet voorbij is
+  if (verbonden && laatste && !stilGemeld && nu - laatste > 15000) { stilGemeld = true; log("al 15 s geen berichten van de band"); }
+}, 1000);
+
+if (!navigator.bluetooth) {
+  el("verbind").disabled = true;
+  el("stand").textContent = "Deze browser kan geen bluetooth. Open de pagina in Chrome op Android.";
+}
+</script>
+</body>
+</html>
