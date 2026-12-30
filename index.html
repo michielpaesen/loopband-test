@@ -17,20 +17,28 @@
   .vak { background: #1f2937; border-radius: 10px; padding: 10px; }
   .vak small { color: #9ca3af; display: block; }
   .vak b { font-size: 1.7rem; }
+  #stop { position: fixed; left: 16px; right: 16px; bottom: 12px; width: auto; background: #dc2626; font-size: 1.6rem; font-weight: 700; }
+  body { padding-bottom: 100px; }
+  #rit { font-size: 1.1rem; margin-bottom: 8px; }
+  #alarm { position: sticky; top: 0; background: #dc2626; color: #fff; font-size: 1.4rem; font-weight: 700; padding: 14px; border-radius: 10px; margin: 8px 0; }
   pre { background: #000; color: #a7f3d0; padding: 10px; border-radius: 10px; font-size: .75rem; white-space: pre-wrap; word-break: break-all; max-height: 40vh; overflow: auto; }
 </style>
 </head>
 <body>
-<h1>Loopbandtest (alleen lezen)</h1>
-<p>Deze pagina stuurt niets naar de loopband. Je bedient de band zelf.</p>
+<h1>Loopbandtest: proefrit</h1>
+<p><b>Deze pagina stuurt de loopband aan.</b> Ga naast de band staan, met de veiligheidssleutel erin. Stappen er pas op als ze rustig draait. Stoppen kan altijd met STOP op de band.</p>
 <ol>
   <li>Sluit het loopbandprogramma op de laptop.</li>
   <li>Zet bluetooth op de gsm aan en de loopband aan.</li>
   <li>Tik op <b>Verbind met loopband</b> en kies <b>FitRun 70i</b>.</li>
-  <li>Laat deze pagina op het scherm staan.</li>
+  <li>Kies de korte of de lange proef. Laat deze pagina op het scherm staan: ga je weg, dan probeert de pagina de band te stoppen. Reken daar niet op: gebruik STOP op de band.</li>
 </ol>
 <button id="verbind">Verbind met loopband</button>
+<button id="kort" disabled>Proefrit (2 minuten)</button>
+<button id="lang" disabled>Lange proef (10 minuten)</button>
+<div id="alarm" hidden></div>
 <div id="stand">Niet verbonden</div>
+<div id="rit"></div>
 <div class="cijfers">
   <div class="vak"><small>Snelheid (km/u)</small><b id="snelheid">-</b></div>
   <div class="vak"><small>Helling (%)</small><b id="helling">-</b></div>
@@ -41,10 +49,12 @@
 </div>
 <button id="kopieer" class="tweede">Kopieer verslag</button>
 <pre id="verslag"></pre>
+<button id="stop">STOP</button>
 
 <script>
 "use strict";
 const NAAM = "FitRun 70i";
+const STUUR = 0x2ad9, GEBEURTENIS = 0x2ada;
 const DIENST = 0x1826, DATA = 0x2acd, BEREIK_SNELHEID = 0x2ad4, BEREIK_HELLING = 0x2ad5;
 const STIL = 2;                     // s zonder bericht: noteren
 const el = id => document.getElementById(id);
@@ -58,6 +68,189 @@ function log(tekst) {
   regels.push(`${p(t.getDate())}-${p(t.getMonth() + 1)} ${p(t.getHours())}:${p(t.getMinutes())}:${p(t.getSeconds())}  ${tekst}`);
   el("verslag").textContent = regels.slice(-200).join("\n");
   el("verslag").scrollTop = el("verslag").scrollHeight;
+}
+
+// ---- sturen ----------------------------------------------------------
+// Zelfde proefrit als in het laptopprogramma: [naam, seconden, km/u, helling]
+const PROEF = [["Proef 1 - wandelen", 30, 3.0, 0], ["Proef 2 - iets sneller", 30, 4.0, 0],
+               ["Proef 3 - met helling", 30, 3.0, 2], ["Proef 4 - uitwandelen", 30, 3.0, 0]];
+let stuurpunt = null, wachtend = null, rij = Promise.resolve();
+let snelheidNu = 0, rit = null, beurt = 0;
+let stopCheck = null;               // wachten tot de band echt stilstaat
+
+// Blijft staan tot de band zelf meldt dat ze stilstaat
+function alarm(tekst) {
+  el("alarm").textContent = tekst; el("alarm").hidden = false;
+  log("ALARM: " + tekst);
+}
+function alarmWeg() { el("alarm").textContent = ""; el("alarm").hidden = true; }
+
+function antwoord(e) {
+  const v = e.target.value;
+  if (v.byteLength >= 3 && v.getUint8(0) === 0x80 && wachtend && wachtend.nr === v.getUint8(1)) wachtend.klaar(v.getUint8(2));
+}
+
+// Een opdracht tegelijk; geeft de antwoordcode van de band (1 = gelukt)
+function schrijf(bytes) {
+  const taak = rij.then(async () => {
+    log("-> " + bytes.map(b => b.toString(16).padStart(2, "0")).join(""));
+    let wekker;
+    const code = new Promise((ok, mis) => {
+      wachtend = { nr: bytes[0], klaar: ok };
+      wekker = setTimeout(() => mis(new Error("geen antwoord van de band")), 3000);
+    });
+    code.catch(() => {});
+    try { return await Promise.race([code, stuurpunt.writeValueWithResponse(new Uint8Array(bytes)).then(() => code)]); }
+    finally { clearTimeout(wekker); wachtend = null; }
+  });
+  rij = taak.catch(() => {});
+  return taak;
+}
+
+async function stuur(bytes) {
+  const code = await schrijf(bytes);
+  if (code !== 1) { const fout = new Error(`de band weigert de opdracht (code ${code})`); fout.code = code; throw fout; }
+}
+
+function toonStand(tekst) { el("stand").textContent = tekst; }
+
+function knoppen() {
+  el("kort").disabled = el("lang").disabled = !verbonden || rit !== null;
+}
+
+function eindeRit(tekst) {
+  beurt++; rit = null;
+  toonStand(tekst); el("rit").textContent = ""; knoppen();
+  log(tekst);
+}
+
+// Stuurt altijd STOP, ook als de pagina denkt dat de band stilstaat
+async function stop(reden) {
+  eindeRit(reden);
+  if (!verbonden) { alarm("DRUK OP STOP OP DE BAND"); return; }
+  toonStand("STOP gestuurd...");
+  stopCheck = { sinds: performance.now(), reden, bevestigd: false };
+  const check = stopCheck;
+  for (let poging = 1; poging <= 3; poging++) {
+    try {
+      let code = await schrijf([0x08, 0x01]);
+      if (code === 5) { await schrijf([0x00]); code = await schrijf([0x08, 0x01]); }
+      if (code !== 1) throw new Error("code " + code);
+      check.bevestigd = true;
+      break;
+    } catch (fout) {
+      log(`stop niet bevestigd (${poging}/3): ${fout.message}`);
+      alarm("DRUK OP STOP OP DE BAND");
+      if (poging < 3) await new Promise(r => setTimeout(r, 500));
+    }
+  }
+  if (check.bevestigd) {
+    try { await stuur([0x03, 0x00, 0x00]); } catch (fout) { log("helling terug niet gelukt: " + fout.message); }
+  }
+}
+
+function controleerStop() {
+  if (!stopCheck) return;
+  const nu = performance.now();
+  if (verbonden && laatste > stopCheck.sinds && snelheidNu <= 0) {
+    toonStand(stopCheck.reden); alarmWeg(); stopCheck = null;
+  } else if (nu - stopCheck.sinds > 10000) {
+    alarm("DE BAND DRAAIT MISSCHIEN NOG - DRUK OP STOP OP DE BAND");
+    toonStand("Stoppen niet bevestigd.");
+    stopCheck = null;
+  }
+}
+
+async function startRit(keren) {
+  if (!verbonden || rit) return;
+  if (!confirm("De band gaat zo draaien. Sta je ernaast, met de veiligheidssleutel erin?")) return;
+  const blokken = [];
+  for (let i = 0; i < keren; i++) blokken.push(...PROEF);
+  const nr = ++beurt;
+  stopCheck = null;
+  rit = { blokken, blok: 0, verstreken: 0, fase: "start", tik: performance.now(), snelheid: null, helling: null, opbouwOp: 0, stil: 0, bezig: false };
+  knoppen(); toonStand("De band start zo...");
+  log(`start proefrit, ${blokken.length / 2} minuten`);
+  try {
+    await stuur([0x00]);
+    if (nr !== beurt) return;
+    try { await stuur([0x07]); }
+    catch (fout) {
+      if (![2, 4, 5].includes(fout.code)) throw fout;
+      log("starten op afstand geweigerd, wachten op START op de band");
+      toonStand("Druk op START op de band.");
+    }
+    if (nr === beurt) rit.wachtTot = performance.now() + 60000;
+  } catch (fout) {
+    if (nr === beurt) await stop(`Starten mislukt: ${fout.message}.`);
+  }
+}
+
+// Vijf keer per seconde
+async function regel() {
+  controleerStop();
+  if (!rit) return;
+  const nu = performance.now(), stil = (nu - laatste) / 1000;
+  if (rit.fase === "loopt" && stil > 15) { await stop("Gestopt: de band meldt niets meer."); return; }
+  if (rit.bezig) return;
+  if (rit.fase === "start") {
+    if (!rit.wachtTot) return;
+    if (laatste && stil < STIL && snelheidNu > 0) {
+      rit.fase = "loopt"; rit.tik = nu; rit.opbouw = snelheidNu; rit.stil = 0;
+      toonStand("De band draait");
+    } else if (nu > rit.wachtTot) await stop("De band is niet beginnen draaien.");
+    return;
+  }
+  if (stil > STIL) { rit.tik = nu; rit.stil = 0; toonStand("Even geen signaal van de band..."); return; }
+  if (snelheidNu <= 0) {
+    rit.stil = rit.stil || nu;
+    if (nu - rit.stil > 4000) eindeRit("Op de band gestopt.");
+    return;
+  }
+  rit.stil = 0;
+  toonStand("De band draait");
+  rit.verstreken += (nu - rit.tik) / 1000; rit.tik = nu;
+  if (rit.verstreken >= rit.blokken[rit.blok][1]) {
+    rit.verstreken -= rit.blokken[rit.blok][1];
+    rit.blok++;
+    if (rit.blok >= rit.blokken.length) { await stop("Proefrit klaar. Goed gedaan!"); return; }
+    log(`blok ${rit.blok + 1}: ${rit.blokken[rit.blok][0]}`);
+  }
+  const [naam, duur, doel, helling] = rit.blokken[rit.blok];
+  el("rit").textContent = `${naam}: ${doel.toFixed(1)} km/u, helling ${helling} %, nog ${Math.ceil(duur - rit.verstreken)} s (blok ${rit.blok + 1} van ${rit.blokken.length})`;
+  const nr = beurt, r = rit;
+  r.bezig = true;
+  try {
+    // rustig op snelheid komen: hoogstens 1 km/u per seconde
+    let snelheid = doel;
+    if (r.opbouw !== null) {
+      if (doel <= r.opbouw + 1) r.opbouw = null;
+      else if (nu - r.opbouwOp >= 1000) { r.opbouw = Math.round((r.opbouw + 1) * 10) / 10; r.opbouwOp = nu; snelheid = r.opbouw; }
+      else snelheid = null;
+    }
+    if (snelheid !== null && snelheid !== r.snelheid) {
+      r.snelheid = snelheid;
+      const w = Math.round(snelheid * 100);
+      await stuur([0x02, w & 255, w >> 8]);
+    }
+    if (nr === beurt && helling !== r.helling) {
+      r.helling = helling;
+      await stuur([0x03, (helling * 10) & 255, (helling * 10) >> 8]);
+    }
+  } catch (fout) {
+    log("sturen mislukt: " + fout.message);
+    if (nr !== beurt) return;
+    if (fout.code === 5) eindeRit("Op de band gestopt.");
+    else await stop("Gestopt: sturen mislukt.");
+  } finally { r.bezig = false; }
+}
+
+// 2 = gestopt op de band zelf, 3 = veiligheidssleutel
+function gebeurtenis(e) {
+  const v = e.target.value;
+  log("band meldt gebeurtenis " + Array.from(new Uint8Array(v.buffer, v.byteOffset, v.byteLength), b => b.toString(16).padStart(2, "0")).join(""));
+  const soort = v.getUint8(0);
+  if (rit && (soort === 2 || soort === 3)) eindeRit("Op de band gestopt.");
 }
 
 // Zelfde uitlezing als het laptopprogramma (FTMS, loopbandbericht)
@@ -85,7 +278,8 @@ function bericht(e) {
   }
   laatste = nu; stilGemeld = false; aantal++;
   const d = leesData(v);
-  if (d.snelheid !== null) el("snelheid").textContent = d.snelheid.toFixed(1);
+  if (d.snelheid !== null) { snelheidNu = d.snelheid; el("snelheid").textContent = d.snelheid.toFixed(1); }
+  if (d.snelheid === 0 && !el("alarm").hidden && !stopCheck) alarmWeg();
   if (d.helling !== null) el("helling").textContent = d.helling.toFixed(1);
   el("aantal").textContent = aantal;
   el("gat").textContent = grootste.toFixed(1);
@@ -102,6 +296,9 @@ function verbroken() {
   el("weg").textContent = weg;
   el("stand").textContent = "Verbinding weg. Ik probeer opnieuw...";
   log("verbinding verbroken");
+  wachtend = null;
+  if (rit || stopCheck) { eindeRit("Verbinding weg tijdens de proefrit."); stopCheck = null; alarm("DRUK OP STOP OP DE BAND"); }
+  knoppen();
   opnieuw();
 }
 
@@ -119,8 +316,18 @@ async function koppel() {
   data.removeEventListener("characteristicvaluechanged", bericht);
   data.addEventListener("characteristicvaluechanged", bericht);
   await data.startNotifications();
+  stuurpunt = await dienst.getCharacteristic(STUUR);
+  stuurpunt.removeEventListener("characteristicvaluechanged", antwoord);
+  stuurpunt.addEventListener("characteristicvaluechanged", antwoord);
+  await stuurpunt.startNotifications();
+  const meldingen = await dienst.getCharacteristic(GEBEURTENIS);
+  meldingen.removeEventListener("characteristicvaluechanged", gebeurtenis);
+  meldingen.addEventListener("characteristicvaluechanged", gebeurtenis);
+  await meldingen.startNotifications();
+  snelheidNu = 0; rij = Promise.resolve();
   verbonden = true; laatste = 0; stilGemeld = false; sinds = performance.now();
   el("stand").textContent = "Verbonden";
+  knoppen();
   log(`verbonden met ${toestel.name}`);
 }
 
@@ -164,6 +371,7 @@ el("kopieer").addEventListener("click", async () => {
 document.addEventListener("visibilitychange", () => {
   log(document.visibilityState === "visible" ? "pagina weer op het scherm" : "pagina niet meer op het scherm");
   if (document.visibilityState === "visible" && toestel) schermAanHouden();
+  if (document.visibilityState !== "visible" && rit) stop("Gestopt: de pagina ging van het scherm.");
 });
 
 setInterval(() => {
@@ -173,6 +381,11 @@ setInterval(() => {
   // ook een stilte noteren die nog niet voorbij is
   if (verbonden && laatste && !stilGemeld && nu - laatste > 15000) { stilGemeld = true; log("al 15 s geen berichten van de band"); }
 }, 1000);
+
+el("kort").addEventListener("click", () => startRit(1));
+el("lang").addEventListener("click", () => startRit(5));
+el("stop").addEventListener("click", () => stop("Gestopt."));
+setInterval(regel, 200);
 
 if (!navigator.bluetooth) {
   el("verbind").disabled = true;
