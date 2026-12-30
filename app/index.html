@@ -1,0 +1,1041 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#12161c">
+<title>Loopband</title>
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { overscroll-behavior: none; }
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 10px 10px 170px; background: #12161c; color: #f2f4f7; }
+  button, select, input { font: inherit; border: 0; border-radius: 10px; color: #f2f4f7; }
+  button { padding: 12px; background: #374151; }
+  button:disabled { opacity: .4; }
+  .blauw { background: #2563eb; } .groen { background: #1f9d55; } .oranje { background: #c77700; } .rood { background: #c62828; }
+  .rij { display: flex; gap: 8px; margin-bottom: 8px; }
+  .rij > * { flex: 1; min-width: 0; }
+  .rij > .smal { flex: 0 0 48px; }
+  select, input { width: 100%; padding: 11px; background: #1c222b; }
+  #datum { flex: 1; text-align: center; align-self: center; font-weight: 600; }
+  #alarm { position: sticky; top: 0; z-index: 7; background: #c62828; font-size: 1.3rem; font-weight: 700; padding: 14px; border-radius: 10px; margin-bottom: 8px; }
+  #melding { min-height: 1.3em; color: #f5c063; margin-bottom: 8px; }
+  .cijfers { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+  .vak { background: #1c222b; border-radius: 10px; padding: 6px 8px; }
+  .vak small { display: block; color: #9aa5b4; font-size: .7rem; }
+  .vak b { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+  .blok { background: #1c222b; border-radius: 12px; padding: 10px; margin-bottom: 8px; text-align: center; }
+  #bloknaam { color: #9aa5b4; }
+  #tijd { font-size: 3.6rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  #doel { font-size: 1.5rem; font-weight: 600; }
+  #info { color: #9aa5b4; margin-bottom: 8px; }
+  .blok .rij { margin: 0; }
+  .blok .rij button { font-size: 1.4rem; padding: 10px 0; }
+  .volgend { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; color: #9aa5b4; font-size: .95rem; }
+  .volgend i { flex: 0 0 6px; height: 22px; border-radius: 3px; }
+  canvas { width: 100%; height: 130px; display: block; background: #1c222b; border-radius: 10px; margin: 8px 0; }
+  #onder { position: fixed; left: 0; right: 0; bottom: 0; background: #12161c; padding: 8px 10px 10px; border-top: 1px solid #2a3240; z-index: 6; }
+  #onder .rij { margin-bottom: 8px; }
+  #stop { width: 100%; font-size: 1.6rem; font-weight: 700; padding: 14px; }
+  .venster { position: fixed; inset: 0; background: rgba(0,0,0,.85); z-index: 5; display: flex; overflow: auto; padding: 20px 20px 170px; }
+  .venster > div { margin: auto; background: #1c222b; border-radius: 14px; padding: 18px; width: 100%; max-width: 420px; }
+  .venster p { line-height: 1.4; white-space: pre-line; }
+  .venster input { background: #12161c; margin-bottom: 8px; }
+  pre { background: #000; color: #a7f3d0; padding: 8px; border-radius: 10px; font-size: .7rem; white-space: pre-wrap; word-break: break-all; max-height: 40vh; overflow: auto; }
+  summary { color: #9aa5b4; padding: 8px 0; }
+</style>
+</head>
+<body>
+<div id="alarm" hidden></div>
+
+<div class="rij">
+  <button id="verbind" class="blauw">Verbind loopband</button>
+  <button id="hartknop">Hartslag</button>
+  <button id="account" class="smal" aria-label="Account">&#9881;</button>
+</div>
+<div class="rij">
+  <button id="vorige" class="smal" aria-label="Vorige dag">&#9664;</button>
+  <span id="datum"></span>
+  <button id="dagna" class="smal" aria-label="Volgende dag">&#9654;</button>
+</div>
+<div class="rij"><select id="keuze" aria-label="Training"></select></div>
+<button id="hervat" class="oranje" hidden style="width:100%;margin-bottom:8px">Verder met je onderbroken training</button>
+<div id="melding"></div>
+
+<div class="cijfers">
+  <div class="vak"><small>km/u</small><b id="snelheid">-</b></div>
+  <div class="vak"><small>min/km</small><b id="tempo">-</b></div>
+  <div class="vak"><small>helling %</small><b id="helling">-</b></div>
+  <div class="vak"><small id="harttitel">hartslag</small><b id="hart">-</b></div>
+  <div class="vak"><small>km</small><b id="afstand">0,00</b></div>
+  <div class="vak"><small>gelopen</small><b id="bezig">0:00</b></div>
+</div>
+
+<div class="blok">
+  <div id="bloknaam">Geen training gekozen</div>
+  <div id="tijd">-</div>
+  <div id="doel"></div>
+  <div id="info"></div>
+  <div class="rij">
+    <button id="trager" aria-label="Trager">&minus;</button>
+    <button id="sneller" aria-label="Sneller">+</button>
+    <button id="vlakker" aria-label="Minder helling">&#9660;</button>
+    <button id="steiler" aria-label="Meer helling">&#9650;</button>
+  </div>
+</div>
+<div id="volgende"></div>
+<canvas id="grafiek"></canvas>
+<div class="rij"><button id="versturen" hidden>Training nu versturen</button></div>
+<details>
+  <summary>Verslag (bij een probleem)</summary>
+  <button id="kopieer" style="width:100%">Kopieer verslag</button>
+  <pre id="verslag"></pre>
+</details>
+
+<div id="onder">
+  <div class="rij">
+    <button id="start" class="groen">Start</button>
+    <button id="pauze" class="oranje">Pauze</button>
+    <button id="volgblok">Volgend blok</button>
+  </div>
+  <button id="stop" class="rood">STOP</button>
+</div>
+
+<div id="vraag" class="venster" hidden><div>
+  <p id="vraagtekst"></p>
+  <div class="rij"><button id="nee">Annuleren</button><button id="ja" class="groen">Start de band</button></div>
+</div></div>
+
+<div id="aanmelden" class="venster" hidden><div>
+  <p>Je gegevens van intervals.icu (Settings, onderaan bij Developer Settings). Ze blijven alleen op deze gsm staan.</p>
+  <input id="atleet" placeholder="Athlete ID (bv. i123456)" autocomplete="off" autocapitalize="off">
+  <input id="sleutel" type="password" placeholder="API key" autocomplete="off">
+  <p id="accountmelding"></p>
+  <div class="rij"><button id="bewaar" class="groen">Bewaar</button><button id="afmeld">Afmelden</button></div>
+  <button id="sluit" style="width:100%">Sluiten</button>
+</div></div>
+
+<script>
+"use strict";
+const NAAM = "FitRun 70i";
+const DIENST = 0x1826, DATA = 0x2acd, STUUR = 0x2ad9, GEBEURTENIS = 0x2ada, BEREIK_SNELHEID = 0x2ad4, BEREIK_HELLING = 0x2ad5;
+const SITE = "https://intervals.icu/api/v1";
+const EVEN_STIL = 2, TE_LANG_STIL = 15;      // seconden zonder bericht van de band
+const MINIMUM = 120;                          // korter is geen training
+const HEUVEL_HELLING = 5, HEUVEL_TRAGER = 0.82;
+const LOOPSOORTEN = ["Run", "VirtualRun", "TrailRun", "Walk"];
+const DAGEN = ["zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"];
+const ZONES = [[0.79, "#8a929e", "#474c54"], [0.88, "#2f7fe0", "#1d456f"], [0.95, "#2fae5a", "#1d5a33"],
+               [1.02, "#e8c21c", "#6f5f18"], [1.11, "#ef7d1a", "#73431a"], [99, "#e0362f", "#6d2523"]];
+const el = id => document.getElementById(id);
+
+// ---- opslag op de gsm ------------------------------------------------------
+function lees(naam, anders) {
+  try { const t = localStorage.getItem("loopband." + naam); return t ? JSON.parse(t) : anders; }
+  catch (fout) { return anders; }
+}
+function zet(naam, waarde) {
+  try { if (waarde === null) localStorage.removeItem("loopband." + naam); else localStorage.setItem("loopband." + naam, JSON.stringify(waarde)); return true; }
+  catch (fout) { return false; }
+}
+
+// ---- verslag ---------------------------------------------------------------
+const regels = lees("verslag", []);
+function log(tekst) {
+  const t = new Date(), p = n => String(n).padStart(2, "0");
+  regels.push(`${p(t.getDate())}-${p(t.getMonth() + 1)} ${p(t.getHours())}:${p(t.getMinutes())}:${p(t.getSeconds())}  ${tekst}`);
+  if (regels.length > 600) regels.splice(0, regels.length - 600);
+  zet("verslag", regels);
+  el("verslag").textContent = regels.slice(-150).join("\n");
+}
+
+// ---- hulp --------------------------------------------------------------------
+const klok = s => { s = Math.max(0, Math.ceil(s - 0.001)); const u = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+  return (u ? u + ":" + String(m).padStart(2, "0") : String(m)) + ":" + String(s % 60).padStart(2, "0"); };
+const komma = (x, n = 1) => x.toFixed(n).replace(".", ",");
+const tempo = v => { if (v <= 0) return "-"; const s = Math.round(3600 / v); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const hex = v => Array.from(new Uint8Array(v.buffer, v.byteOffset, v.byteLength), b => b.toString(16).padStart(2, "0")).join("");
+const isoDag = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+// ==== training uit intervals.icu (zelfde regels als training.py) ==============
+function isHeuvel(t) { t = t.toLowerCase(); return !t.includes("omlaag") && /bergop|heuvel op|heuvelsprint/.test(t); }
+
+function blokkenUit(doc) {
+  const drempel = (doc || {}).threshold_pace, uit = [];
+  const loop = stappen => {
+    for (const stap of stappen) {
+      if (stap.steps && stap.steps.length) {
+        for (let i = 0; i < Math.trunc(stap.reps || 1); i++) loop(stap.steps);
+        continue;
+      }
+      const naam = stap.text || "Blok", t = stap._pace || {};
+      let ms = t.value;
+      if (!ms && t.start && t.end) ms = (t.start + t.end) / 2;
+      const vastTempo = stap.pace || {};
+      if (!ms && vastTempo.units === "secs/km" && vastTempo.value) ms = 1000 / vastTempo.value;
+      const sprint = !ms && stap.freeride && /stride|sprint/i.test(naam);
+      if (sprint) ms = drempel;
+      let duur = stap.duration;
+      if (!duur && stap.distance && ms) duur = stap.distance / ms;
+      if (!duur) throw new Error(`Blok '${naam}' heeft geen duur.`);
+      let helling = 0;
+      const zwaarte = ms && drempel ? (sprint ? 1.2 : ms / drempel) : null;
+      const vast = naam.match(/\bhelling (\d{1,2})\b/i);
+      if (vast) helling = Number(vast[1]);
+      else if (ms && isHeuvel(naam)) { helling = HEUVEL_HELLING; ms *= HEUVEL_TRAGER; }
+      const hr = stap._hr || {};
+      const hartslag = hr.start && hr.end ? `${Math.round(hr.start)}-${Math.round(hr.end)}` : "";
+      uit.push({ naam, duur: Math.round(duur), snelheid: ms ? Math.round(ms * 36) / 10 : null, helling, hartslag, zwaarte, bron: null });
+    }
+  };
+  loop((doc || {}).steps || []);
+  return uit;
+}
+
+const account = () => lees("account", null);
+function kop() {
+  const a = account();
+  if (!a) throw new Error("Niet aangemeld bij intervals.icu. Tik op het tandwiel.");
+  return { Authorization: "Basic " + btoa("API_KEY:" + a.sleutel) };
+}
+
+async function haalTrainingen(dag) {
+  const a = account(), d = isoDag(dag);
+  const headers = kop();
+  let r;
+  try { r = await fetch(`${SITE}/athlete/${encodeURIComponent(a.atleet)}/events?oldest=${d}&newest=${d}&category=WORKOUT&resolve=true`, { headers }); }
+  catch (fout) { throw new Error("Geen verbinding met intervals.icu."); }
+  if (!r.ok) throw new Error(`intervals.icu gaf fout ${r.status}.`);
+  const uit = [];
+  for (const e of await r.json()) {
+    if (!LOOPSOORTEN.includes(e.type)) continue;
+    let blokken = [];
+    try { blokken = blokkenUit(e.workout_doc); } catch (fout) { log(fout.message); }
+    if (!blokken.length) continue;
+    const naam = (e.name || "Looptraining").replace(/^W\d+\s+/, "");
+    for (const b of blokken) {
+      if (e.type === "Walk") b.hartslag = "";
+      b.bron = { event: e.id, soort: e.type, naam, dag: d };
+    }
+    uit.push({ naam, blokken });
+  }
+  return uit;
+}
+
+const blok = (naam, duur, snelheid, helling = 0, bron = null) => ({ naam, duur, snelheid, helling, hartslag: "", zwaarte: null, bron });
+const proefritBlokken = () => [blok("Proef 1 - wandelen", 30, 3), blok("Proef 2 - iets sneller", 30, 4),
+  blok("Proef 3 - met helling", 30, 3, 2), blok("Proef 4 - uitwandelen", 30, 3)];
+const vrijBlokken = () => [blok("Vrij lopen", 4 * 3600, null, 0, { event: null, soort: "Run", naam: "Vrij op de loopband", dag: "" })];
+
+// ==== loopband ================================================================
+const band = { toestel: null, verbonden: false, snelheid: 0, helling: 0, tijd: null, laatste: 0,
+               min: 0.8, max: 20, stap: 0.1, maxHelling: 15, stapHelling: 1 };
+let stuurpunt = null, wachtend = null, rij = Promise.resolve();
+let stopCheck = null, eigenStop = -1e9, verloren = false, herverbindt = false;
+
+// Vlaggen van het FTMS-loopbandbericht, in volgorde: [bit, aantal bytes]
+const VELDEN = [[1, 2], [2, 3], [3, 4], [4, 4], [5, 1], [6, 1], [7, 5], [8, 1], [9, 1], [10, 2]];
+function leesData(v) {
+  const uit = { snelheid: null, helling: null, tijd: null };
+  if (v.byteLength < 2) return uit;
+  const vlaggen = v.getUint16(0, true);
+  let plaats = 2;
+  if (!(vlaggen & 1)) { if (v.byteLength >= 4) uit.snelheid = v.getUint16(plaats, true) / 100; plaats += 2; }
+  for (const [bit, lengte] of VELDEN) {
+    if (!(vlaggen & (1 << bit))) continue;
+    if (bit === 3 && v.byteLength >= plaats + 2) uit.helling = v.getInt16(plaats, true) / 10;
+    if (bit === 10 && v.byteLength >= plaats + 2) uit.tijd = v.getUint16(plaats, true);   // looptijd van de band
+    plaats += lengte;
+  }
+  return uit;
+}
+
+function bericht(e) {
+  const nu = performance.now(), d = leesData(e.target.value);
+  if (band.laatste && !document.hidden && nu - band.laatste > EVEN_STIL * 1000) log(`${((nu - band.laatste) / 1000).toFixed(1)} s geen berichten van de band gehad`);
+  band.laatste = nu;
+  if (d.snelheid !== null) band.snelheid = d.snelheid;
+  if (d.helling !== null) band.helling = d.helling;
+  if (d.tijd !== null) band.tijd = d.tijd;
+}
+
+function antwoord(e) {
+  const v = e.target.value;
+  if (v.byteLength >= 3 && v.getUint8(0) === 0x80 && wachtend && wachtend.nr === v.getUint8(1)) wachtend.klaar(v.getUint8(2));
+}
+
+// Een opdracht tegelijk; geeft de antwoordcode van de band (1 = gelukt)
+function schrijf(bytes) {
+  const taak = rij.then(async () => {
+    log("-> " + bytes.map(b => b.toString(16).padStart(2, "0")).join(""));
+    let wekker;
+    const code = new Promise(ok => { wachtend = { nr: bytes[0], klaar: ok }; });
+    const teLaat = new Promise((ok, mis) => { wekker = setTimeout(() => mis(new Error("geen antwoord van de band")), 3000); });
+    // Wachten tot het schrijven klaar is EN de band geantwoord heeft.
+    try { return await Promise.race([stuurpunt.writeValueWithResponse(new Uint8Array(bytes)).then(() => code), teLaat]); }
+    finally { clearTimeout(wekker); wachtend = null; }
+  });
+  rij = taak.catch(() => {});
+  return taak;
+}
+
+async function stuur(bytes) {
+  const code = await schrijf(bytes);
+  if (code !== 1) { const fout = new Error(`de band weigert de opdracht (code ${code})`); fout.code = code; throw fout; }
+}
+
+function alarm(tekst) { if (el("alarm").textContent !== tekst) log("ALARM: " + tekst); el("alarm").textContent = tekst; el("alarm").hidden = false; }
+function alarmWeg() { el("alarm").textContent = ""; el("alarm").hidden = true; }
+
+async function koppel() {
+  const server = await band.toestel.gatt.connect();
+  const dienst = await server.getPrimaryService(DIENST);
+  try { const v = await (await dienst.getCharacteristic(BEREIK_SNELHEID)).readValue();
+    band.min = v.getUint16(0, true) / 100; band.max = v.getUint16(2, true) / 100; if (v.byteLength >= 6 && v.getUint16(4, true)) band.stap = v.getUint16(4, true) / 100;
+  } catch (fout) { log("bereik snelheid niet gelezen: " + fout.message); }
+  try { const v = await (await dienst.getCharacteristic(BEREIK_HELLING)).readValue();
+    band.maxHelling = Math.floor(v.getInt16(2, true) / 10); if (v.byteLength >= 6 && v.getUint16(4, true)) band.stapHelling = Math.max(1, v.getUint16(4, true) / 10);
+  } catch (fout) { log("bereik helling niet gelezen: " + fout.message); }
+  const volg = async (nr, functie) => {
+    const k = await dienst.getCharacteristic(nr);
+    k.removeEventListener("characteristicvaluechanged", functie);
+    k.addEventListener("characteristicvaluechanged", functie);
+    await k.startNotifications();
+    return k;
+  };
+  band.snelheid = 0; band.laatste = 0; band.tijd = null; rij = Promise.resolve();
+  await volg(DATA, bericht);
+  stuurpunt = await volg(STUUR, antwoord);
+  await volg(GEBEURTENIS, gebeurtenis);
+  band.verbonden = true; verloren = false;
+  log(`verbonden met ${band.toestel.name}, snelheid ${band.min}-${band.max}, helling tot ${band.maxHelling}`);
+}
+
+function verbroken() {
+  if (!band.verbonden) return;
+  band.verbonden = false; verloren = true; wachtend = null; stopCheck = null;
+  log("verbinding verbroken");
+  beurt++;
+  if (["start", "loopt", "pauze"].includes(s.toestand)) {
+    beginPauze("Verbinding weg. Ik probeer opnieuw te verbinden.");
+    alarm("VERBINDING WEG - DRUK OP STOP OP DE BAND");
+  }
+  herverbind();
+}
+
+async function herverbind() {
+  if (herverbindt) return;
+  herverbindt = true;
+  for (let poging = 1; poging <= 5 && !band.verbonden; poging++) {
+    await new Promise(r => setTimeout(r, 2000));
+    if (band.verbonden) break;
+    try { await koppel(); s.melding = "Weer verbonden. Tik op Verder."; }
+    catch (fout) { log(`opnieuw verbinden mislukt (${poging}/5): ${fout.message}`); }
+  }
+  herverbindt = false;
+  if (!band.verbonden) s.melding = "Opnieuw verbinden lukt niet. Tik op Verbind loopband.";
+}
+
+async function verbind() {
+  if (band.verbonden || herverbindt) return;
+  s.melding = "Zoeken...";
+  try {
+    if (band.toestel) band.toestel.removeEventListener("gattserverdisconnected", verbroken);
+    band.toestel = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: NAAM }], optionalServices: [DIENST] });
+    band.toestel.addEventListener("gattserverdisconnected", verbroken);
+    await schermAanHouden();
+    await koppel();
+    s.melding = "";
+  } catch (fout) {
+    s.melding = "Verbinden mislukt. Probeer opnieuw.";
+    log("verbinden mislukt: " + fout.message);
+  }
+}
+
+// ==== hartslag (alleen tonen en opnemen; raakt de loopband nooit) ===============
+const hart = { toestel: null, verbonden: false, waarde: 0, op: 0, bezig: false };
+const bpm = () => hart.verbonden && hart.waarde && performance.now() - hart.op < 5000 ? hart.waarde : null;
+function meting(e) {
+  const v = e.target.value;
+  if (v.byteLength < 2) return;
+  const w = v.getUint8(0) & 1 ? (v.byteLength >= 3 ? v.getUint16(1, true) : 0) : v.getUint8(1);
+  if (w) { hart.waarde = w; hart.op = performance.now(); }
+}
+async function koppelHart() {
+  const server = await hart.toestel.gatt.connect();
+  const k = await (await server.getPrimaryService(0x180d)).getCharacteristic(0x2a37);
+  k.removeEventListener("characteristicvaluechanged", meting);
+  k.addEventListener("characteristicvaluechanged", meting);
+  await k.startNotifications();
+  hart.verbonden = true; log("hartslagband verbonden");
+}
+function hartWeg() { if (hart.verbonden) { hart.verbonden = false; log("hartslagband weg"); } }
+async function verbindHart() {
+  if (hart.bezig || s.toestand === "start" || s.toestand === "loopt") { s.melding = "Hartslagband verbinden kan alleen als de band niet loopt."; return; }
+  hart.bezig = true;
+  try {
+    hart.toestel = await navigator.bluetooth.requestDevice({ filters: [{ services: [0x180d] }] });
+    hart.toestel.addEventListener("gattserverdisconnected", hartWeg);
+    await koppelHart();
+  } catch (fout) { log("hartslag niet verbonden: " + fout.message); }
+  hart.bezig = false;
+}
+
+// ==== verloop van de training ====================================================
+const s = { blokken: [], nr: 0, verstreken: 0, bezig: 0, afstand: 0, toestand: "stil", onthoud: true,
+            doel: 0, doelHelling: 0, melding: "" };
+let correcties = lees("correcties", {});
+let beurt = 0, gestuurd = null, gestuurdHelling = null, opbouw = null, opbouwOp = 0, tikOp = 0, nulSinds = 0;
+let pauzeOp = 0, stilInPauze = false, sturenBezig = false, opnieuwNa = 0, weg = null, terug = 0;
+
+const sleutel = b => b.snelheid === null ? null : `${b.snelheid.toFixed(1)}/${b.helling}`;
+function grens(v) {
+  v = Math.max(band.min, Math.min(v, band.max));
+  v = band.min + Math.round((v - band.min) / band.stap) * band.stap;
+  return Math.round(Math.max(band.min, Math.min(v, band.max)) * 100) / 100;
+}
+const grensHelling = h => Math.max(0, Math.min(Math.round(h), band.maxHelling));
+function doelVan(b, huidig) {
+  if (b.snelheid === null) return huidig;
+  return grens(b.snelheid + (s.onthoud ? correcties[sleutel(b)] || 0 : 0));
+}
+function zetDoel() {
+  const b = s.blokken[s.nr];
+  // vrij lopen begint rustig
+  s.doel = doelVan(b, s.doel || Math.max(band.min, b.snelheid === null ? 3 : band.min));
+  s.doelHelling = grensHelling(b.helling);
+  gestuurd = gestuurdHelling = null;
+}
+function gaNaar(nr) {
+  if (!s.blokken.length) return;
+  s.nr = Math.max(0, Math.min(nr, s.blokken.length - 1));
+  s.verstreken = 0;
+  if (s.toestand === "gedaan") s.toestand = "stil";
+  zetDoel();
+}
+const actief = () => ["start", "loopt", "pauze"].includes(s.toestand);
+
+function laad(blokken, onthoud) {
+  if (actief()) return;
+  rondAf();
+  Object.assign(s, { blokken, onthoud, toestand: "stil", bezig: 0, afstand: 0, doel: 0, melding: "" });
+  gaNaar(0);
+  zet("bezig", null);
+}
+
+function sneller(stap) {
+  if (!s.blokken.length) return;
+  const b = s.blokken[s.nr];
+  s.doel = grens(s.doel + stap);
+  if (s.onthoud && sleutel(b)) {
+    const extra = Math.round((s.doel - b.snelheid) * 10) / 10;
+    if (extra && Math.abs(extra) <= 4) correcties[sleutel(b)] = extra;
+    else if (!extra) delete correcties[sleutel(b)];
+    zet("correcties", correcties);
+  }
+  log(`knop snelheid -> ${s.doel} (${b.naam})`);
+}
+function steiler(stap) { if (s.blokken.length) { s.doelHelling = grensHelling(s.doelHelling + stap); log(`knop helling -> ${s.doelHelling}`); } }
+
+function gaLopen() {
+  gestuurd = gestuurdHelling = null;
+  opbouw = band.snelheid; opbouwOp = 0; tikOp = performance.now(); nulSinds = 0;
+  s.melding = ""; s.toestand = "loopt";
+}
+
+function beginPauze(melding) {
+  s.toestand = "pauze"; s.melding = melding; pauzeOp = performance.now(); stilInPauze = false;
+  bewaarStand();
+}
+
+async function start() {
+  if (s.toestand === "start" || s.toestand === "loopt" || !s.blokken.length || !band.verbonden) return;
+  if (s.toestand === "gedaan") { rondAf(); s.toestand = "stil"; s.bezig = s.afstand = 0; gaNaar(0); }
+  const vorige = s.toestand, nr = ++beurt, nu = performance.now();
+  s.toestand = "start"; s.melding = "De band start zo..."; stopCheck = null; alarmWeg();
+  let wacht = 15000;
+  try {
+    // net zelf gestopt: de band bolt nog uit, dat is geen "draait al"
+    const uitgebold = eigenStop + 12000;
+    while (band.snelheid > 0 && performance.now() < uitgebold) {
+      if (nr !== beurt) return;
+      await new Promise(r => setTimeout(r, 200));
+    }
+    const draait = band.laatste && performance.now() - band.laatste < EVEN_STIL * 1000 && band.snelheid > 0;
+    log(`start vanaf blok ${s.nr + 1}${draait ? " (band draait al)" : ""}`);
+    await stuur([0x00]);
+    if (nr !== beurt) return;
+    if (!draait) {
+      try { await stuur([0x07]); }
+      catch (fout) {
+        if (![2, 4, 5].includes(fout.code)) throw fout;
+        s.melding = "Druk op START op de band."; wacht = 60000;
+      }
+    }
+    const einde = performance.now() + wacht;
+    while (!(band.snelheid > 0 && performance.now() - band.laatste < EVEN_STIL * 1000)) {
+      if (nr !== beurt) return;
+      if (performance.now() > einde) throw new Error("de band is niet beginnen draaien");
+      await new Promise(r => setTimeout(r, 200));
+    }
+  } catch (fout) {
+    if (nr === beurt) { await stop(`Starten mislukt: ${fout.message}.`); if (vorige === "pauze") s.toestand = "pauze"; }
+    return;
+  }
+  if (nr === beurt) gaLopen();
+}
+
+// Deze band negeert de pauze-opdracht (29-12): pauze = band stoppen, de training onthoudt de plaats.
+async function pauze() {
+  if (s.toestand !== "start" && s.toestand !== "loopt") return;
+  beurt++;
+  beginPauze("Pauze. Tik op Verder, of druk op START op de band.");
+  log("pauze");
+  await stopBand("Pauze. Tik op Verder, of druk op START op de band.");
+}
+
+// Stuurt altijd STOP, ook als de pagina denkt dat de band stilstaat
+async function stop(reden = "Gestopt.") {
+  beurt++;
+  if (s.toestand !== "gedaan") s.toestand = "stil";
+  s.melding = reden;
+  log(`STOP (${reden})`);
+  bewaarStand();
+  await stopBand(reden);
+}
+
+async function stopBand(reden) {
+  if (!band.verbonden) { alarm("DRUK OP STOP OP DE BAND"); return; }
+  eigenStop = performance.now();
+  const check = stopCheck = { sinds: eigenStop, bevestigd: false };
+  for (let poging = 1; poging <= 3; poging++) {
+    try {
+      let code = await schrijf([0x08, 0x01]);
+      if (code === 5) { await schrijf([0x00]); code = await schrijf([0x08, 0x01]); }
+      if (code !== 1) throw new Error("code " + code);
+      check.bevestigd = true;
+      break;
+    } catch (fout) {
+      log(`stop niet bevestigd (${poging}/3): ${fout.message}`);
+      alarm("DRUK OP STOP OP DE BAND");
+      if (poging < 3) await new Promise(r => setTimeout(r, 500));
+    }
+  }
+  // helling terug vlak (niet meer als er intussen weer gestart is)
+  if (check.bevestigd && s.toestand !== "start" && s.toestand !== "loopt") {
+    try { await stuur([0x03, 0x00, 0x00]); } catch (fout) { log("helling terug niet gelukt: " + fout.message); }
+  }
+}
+
+function controleerStop(nu) {
+  if (!stopCheck) return;
+  if (band.verbonden && band.laatste > stopCheck.sinds && band.snelheid <= 0) { alarmWeg(); stopCheck = null; }
+  else if (nu - Math.max(stopCheck.sinds, terug) > 10000) { alarm("DE BAND DRAAIT MISSCHIEN NOG - DRUK OP STOP OP DE BAND"); stopCheck = null; }
+}
+
+function opBandGestopt() {
+  beurt++;
+  beginPauze("Op de band gestopt. Druk op START op de band, of tik op Verder.");
+  log("op de band gestopt");
+}
+
+// 2 = gestopt of gepauzeerd op de band zelf, 3 = veiligheidssleutel
+function gebeurtenis(e) {
+  const v = e.target.value;
+  log("band meldt gebeurtenis " + hex(v));
+  const soort = v.getUint8(0);
+  if (soort !== 2 && soort !== 3) return;
+  if (soort === 2 && performance.now() - eigenStop < 8000) return;   // de echo van onze eigen STOP
+  if (s.toestand === "start" || s.toestand === "loopt") opBandGestopt();
+}
+
+async function verderNaStartOpBand() {
+  const nr = ++beurt;
+  s.toestand = "start"; alarmWeg(); stopCheck = null;
+  log("op de band weer gestart");
+  try { await stuur([0x00]); }
+  catch (fout) { log("verder na START op de band mislukt: " + fout.message); if (nr === beurt) beginPauze("De band laat zich niet sturen. Tik op Verder."); return; }
+  if (nr === beurt) gaLopen();
+}
+
+// ---- terug van een ander scherm ----------------------------------------------
+function paginaWeg() {
+  log("pagina niet meer op het scherm");
+  if (s.toestand === "start") { stop("Gestopt: de pagina ging van het scherm tijdens het starten."); return; }
+  if (s.toestand === "loopt" && !weg) weg = { op: Date.now(), bandTijd: band.tijd, snelheid: band.snelheid };
+  bewaarStand();
+}
+
+// De band liep door: de gemiste tijd bijtellen met de looptijd van de band zelf
+function haalIn(nu) {
+  const muur = (Date.now() - weg.op) / 1000;
+  const liep = weg.bandTijd !== null && band.tijd !== null ? band.tijd - weg.bandTijd : null;
+  const herbegonnen = liep !== null && liep < 0;
+  let gemist = herbegonnen ? 0 : liep !== null ? Math.min(liep, muur + 2) : (band.snelheid > 0 ? muur : 0);
+  const snelheid = band.snelheid > 0 ? band.snelheid : weg.snelheid;
+  weg = null;
+  log(`terug na ${Math.round(muur)} s, band liep ${Math.round(gemist)} s door`);
+  if (s.toestand === "loopt" || s.toestand === "pauze") {
+    const voor = s.bezig;
+    s.bezig += gemist; s.verstreken += gemist; s.afstand += snelheid * gemist / 3600;
+    neemIngehaald(voor, gemist, snelheid);
+    const b = s.blokken[s.nr];
+    if (b && s.verstreken >= b.duur) s.verstreken = Math.max(0, b.duur - 5);   // geen blokken overslaan: 5 s aftellen
+  }
+  tikOp = nu; nulSinds = 0;
+  if (s.toestand !== "loopt") return;
+  if (herbegonnen || band.snelheid <= 0) { opBandGestopt(); return; }
+}
+
+// ---- elke 0,2 seconde -------------------------------------------------------
+async function tik() {
+  const nu = performance.now();
+  if (document.hidden) return;              // niet zichtbaar: niets sturen, niets besluiten
+  const vers = band.laatste > terug && nu - band.laatste <= EVEN_STIL * 1000;
+  if (weg) {
+    if (!band.verbonden) weg = null;
+    else if (vers) haalIn(nu);
+    else if (nu - terug <= TE_LANG_STIL * 1000) { s.melding = "Even wachten op de band..."; return; }
+    else { weg = null; if (s.toestand === "loopt") await stop("Gestopt: de band meldt niets meer."); return; }
+  }
+  controleerStop(nu);
+  if (vers && band.snelheid <= 0 && !stopCheck && s.toestand !== "start" && !el("alarm").hidden) alarmWeg();
+  if (s.toestand === "pauze" && band.verbonden) {
+    if (!vers) return;
+    // eerst echt stil, daarna weer in beweging = START op de band
+    if (band.snelheid <= 0) { if (nu - pauzeOp > 4000) stilInPauze = true; }
+    else if (stilInPauze) { stilInPauze = false; await verderNaStartOpBand(); }
+    return;
+  }
+  if (s.toestand !== "loopt") return;
+  const stil = (nu - Math.max(band.laatste, terug)) / 1000;
+  if (stil > TE_LANG_STIL) { alarm("GEEN SIGNAAL VAN DE BAND - DRUK OP STOP"); await stop("Gestopt: de band meldt niets meer."); return; }
+  if (stil > EVEN_STIL || band.laatste <= terug) { s.melding = "Even geen signaal van de band..."; tikOp = nu; nulSinds = 0; return; }
+  if (s.melding === "Even geen signaal van de band..." || s.melding === "Even wachten op de band...") s.melding = "";
+  if (band.snelheid <= 0) {
+    nulSinds = nulSinds || nu;
+    if (nu - nulSinds > 4000) { opBandGestopt(); return; }
+  } else nulSinds = 0;
+
+  const stap = (nu - tikOp) / 1000;
+  s.verstreken += stap; s.bezig += stap; s.afstand += band.snelheid * stap / 3600;
+  tikOp = nu;
+  neemOp();
+  const b = s.blokken[s.nr];
+  if (s.verstreken >= b.duur) {
+    if (s.nr + 1 >= s.blokken.length) { s.toestand = "gedaan"; await stop("Training klaar. Goed gedaan!"); rondAf(); return; }
+    const rest = s.verstreken - b.duur;
+    gaNaar(s.nr + 1); s.verstreken = rest;
+    log(`blok ${s.nr + 1}: ${s.blokken[s.nr].naam}`);
+  }
+  if (band.snelheid > 0) await regel(nu);
+}
+
+// Alleen sturen als het doel verandert, zodat de knoppen op de band blijven werken
+async function regel(nu) {
+  if (sturenBezig || nu < opnieuwNa) return;
+  const nr = beurt;
+  sturenBezig = true;
+  try {
+    let v = s.doel;
+    if (opbouw !== null) {                       // rustig op snelheid: hoogstens 1 km/u per seconde
+      if (v <= opbouw + 1) opbouw = null;
+      else if (nu - opbouwOp >= 1000) { opbouw = grens(opbouw + 1); opbouwOp = nu; v = opbouw; }
+      else v = null;
+    }
+    if (v !== null && v !== gestuurd) {
+      const w = Math.round(v * 100);
+      await stuur([0x02, w & 255, w >> 8]);
+      gestuurd = v;
+    }
+    const h = s.doelHelling;
+    if (nr === beurt && h !== gestuurdHelling) {
+      await stuur([0x03, (h * 10) & 255, (h * 10) >> 8]);
+      gestuurdHelling = h;
+    }
+    if (s.melding.startsWith("Sturen lukte niet")) s.melding = "";
+  } catch (fout) {
+    log("sturen mislukt: " + fout.message);
+    if (nr === beurt) {
+      if (fout.code === 5) opBandGestopt();
+      else { s.melding = "Sturen lukte niet, ik probeer opnieuw. Regel zo nodig op de band."; opnieuwNa = nu + 3000; }
+    }
+  } finally { sturenBezig = false; }
+}
+
+// ==== opnemen en versturen (zoals opname.py) ======================================
+let opname = lees("opname", null), opnameOp = 0, verstuurBezig = false;
+
+function neemOp() {
+  const b = s.blokken[s.nr];
+  if (!s.onthoud || !b.bron) return;
+  if (!opname) {
+    const nu = new Date();
+    opname = { id: nu.toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15), start: nu.getTime(),
+               bron: b.bron, punten: [], hoogte: 0, laatst: Math.floor(s.bezig) };
+  }
+  opnameOp = performance.now();
+  if (s.bezig - opname.laatst < 0.99) return;       // tikken van 0,2 s tellen niet exact op
+  punt(Date.now(), s.bezig, s.afstand, band.snelheid, band.helling, bpm() || 0, s.nr);
+}
+function punt(moment, bezig, km, snelheid, helling, hr, nr) {
+  opname.laatst = bezig;
+  const meter = km * 1000, vorige = opname.punten.length ? opname.punten[opname.punten.length - 1][1] : 0;
+  opname.hoogte += Math.max(0, meter - vorige) * helling / 100;
+  opname.punten.push([moment, Math.round(meter * 10) / 10, snelheid, helling, hr, Math.round(opname.hoogte * 10) / 10, nr, Math.round(bezig * 10) / 10]);
+}
+// de seconden dat de pagina weg was, met de laatste snelheid
+function neemIngehaald(voor, gemist, snelheid) {
+  if (!opname || gemist < 1) return;
+  const start = Date.now() - gemist * 1000, km = s.afstand - snelheid * gemist / 3600;
+  const laatste = opname.punten.length ? opname.punten[opname.punten.length - 1][0] : 0;
+  for (let i = 1; i <= Math.floor(gemist); i++) if (start + i * 1000 > laatste) punt(start + i * 1000, voor + i, km + snelheid * i / 3600, snelheid, band.helling, 0, s.nr);
+}
+
+const utc = ms => new Date(ms).toISOString().slice(0, 19) + "Z";
+const xml = t => String(t).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+function tcx(rit) {
+  const uit = ['<?xml version="1.0" encoding="UTF-8"?>',
+    '<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:x="http://www.garmin.com/xmlschemas/ActivityExtension/v2">',
+    `<Activities><Activity Sport="${rit.bron.soort !== "Walk" ? "Running" : "Other"}"><Id>${utc(rit.start)}</Id>`];
+  const rondes = [];
+  for (const p of rit.punten) {
+    if (!rondes.length || rondes[rondes.length - 1][0][6] !== p[6]) rondes.push([]);
+    rondes[rondes.length - 1].push(p);
+  }
+  let meterVoor = 0, tijdVoor = rit.punten[0][7] - 1;
+  for (const ronde of rondes) {
+    const l = ronde[ronde.length - 1];
+    uit.push(`<Lap StartTime="${utc(ronde[0][0])}"><TotalTimeSeconds>${Math.round(l[7] - tijdVoor)}</TotalTimeSeconds>` +
+      `<DistanceMeters>${(l[1] - meterVoor).toFixed(1)}</DistanceMeters><Calories>0</Calories><Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod><Track>`);
+    meterVoor = l[1]; tijdVoor = l[7];
+    for (const [moment, meter, snelheid, , hr, hoogte] of ronde)
+      uit.push(`<Trackpoint><Time>${utc(moment)}</Time><AltitudeMeters>${hoogte.toFixed(1)}</AltitudeMeters><DistanceMeters>${meter.toFixed(1)}</DistanceMeters>` +
+        (hr ? `<HeartRateBpm><Value>${Math.trunc(hr)}</Value></HeartRateBpm>` : "") +
+        `<Extensions><x:TPX><x:Speed>${(snelheid / 3.6).toFixed(3)}</x:Speed></x:TPX></Extensions></Trackpoint>`);
+    uit.push("</Track></Lap>");
+  }
+  uit.push(`<Notes>${xml(rit.bron.naam)}</Notes></Activity></Activities></TrainingCenterDatabase>`);
+  return uit.join("\n");
+}
+
+// Zet de lopende opname klaar om te versturen
+function rondAf() {
+  const rit = opname;
+  if (!rit) return;
+  const p = rit.punten;
+  if (p.length && p[p.length - 1][7] - p[0][7] + 1 >= MINIMUM) {
+    const ritten = lees("ritten", []);
+    ritten.push(rit);
+    if (!zet("ritten", ritten)) { s.melding = "De training bewaren lukt niet (geen plaats)."; return; }
+  }
+  opname = null; zet("opname", null);
+  verstuur();
+}
+
+async function verstuur() {
+  if (verstuurBezig || !account() || !lees("ritten", []).length) return;
+  verstuurBezig = true;
+  const basis = `${SITE}/athlete/${encodeURIComponent(account().atleet)}`;
+  for (const rit of lees("ritten", [])) {
+    try {
+      const headers = kop(), extern = "loopband-gsm-" + rit.id, dag = isoDag(new Date(rit.start));
+      let nummer = rit.activiteit;
+      if (!nummer) {          // staat hij er al (antwoord verloren gegaan)? dan niet nog eens
+        const r = await fetch(`${basis}/activities?oldest=${dag}&newest=${dag}`, { headers });
+        if (!r.ok) throw new Error("fout " + r.status);
+        const bestaat = (await r.json()).find(a => a.external_id === extern);
+        if (bestaat) nummer = bestaat.id;
+      }
+      if (!nummer) {
+        const steilst = Math.max(...rit.punten.map(p => p[3]));
+        const params = new URLSearchParams({ name: rit.bron.naam, device_name: "Loopband", external_id: extern,
+          description: "Op de loopband, via de gsm." + (steilst ? ` Hoogste helling ${Math.round(steilst)} %.` : "") });
+        if (rit.bron.event && rit.bron.dag === dag) params.set("paired_event_id", rit.bron.event);
+        let r;
+        for (let i = 0; i < 2; i++) {
+          const vorm = new FormData();
+          vorm.append("file", new Blob([tcx(rit)], { type: "application/xml" }), rit.id + ".tcx");
+          r = await fetch(`${basis}/activities?${params}`, { method: "POST", headers, body: vorm });
+          if (r.ok || !params.has("paired_event_id") || r.status === 401 || r.status === 403) break;
+          params.delete("paired_event_id");
+        }
+        if (!r.ok) throw new Error("fout " + r.status);
+        const uit = await r.json();
+        nummer = uit.id || (uit.activities && uit.activities[0] && uit.activities[0].id);
+        if (!String(nummer || "").startsWith("i")) throw new Error("onverwacht antwoord");
+      }
+      bewaarRit(rit.id, { activiteit: nummer });
+      // een TCX kent geen wandelen: het soort van de geplande training zetten
+      const z = await fetch(`${SITE}/activity/${nummer}`, { method: "PUT", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ type: rit.bron.soort }) });
+      if (!z.ok) throw new Error("soort niet gezet, fout " + z.status);
+      bewaarRit(rit.id, null);
+      log(`rit ${rit.id} verstuurd als ${nummer} (${rit.bron.soort})`);
+      s.melding = "Training naar intervals.icu gestuurd.";
+    } catch (fout) {
+      log(`rit ${rit.id} niet verstuurd: ${fout.message}`);
+      s.melding = "Versturen lukte niet. Ik probeer het later opnieuw.";
+    }
+  }
+  verstuurBezig = false;
+}
+function bewaarRit(id, wijziging) {
+  let ritten = lees("ritten", []);
+  ritten = wijziging ? ritten.map(r => r.id === id ? { ...r, ...wijziging } : r) : ritten.filter(r => r.id !== id);
+  zet("ritten", ritten.length ? ritten : null);
+}
+
+// ---- onderbroken training bewaren (als de gsm de pagina sluit) ---------------------
+function bewaarStand() {
+  if (opname) zet("opname", opname);
+  if (!s.onthoud || !s.blokken.length || s.toestand === "gedaan" || s.bezig < 1) { zet("bezig", null); return; }
+  zet("bezig", { op: Date.now(), blokken: s.blokken, nr: s.nr, verstreken: s.verstreken, bezig: s.bezig, afstand: s.afstand, doel: s.doel });
+}
+let onderbroken = lees("bezig", null);
+if (onderbroken && Date.now() - onderbroken.op > 30 * 60000) onderbroken = null;
+function hervat() {
+  const o = onderbroken;
+  if (!o) return;
+  onderbroken = null;
+  Object.assign(s, { blokken: o.blokken, onthoud: true, toestand: "stil", bezig: o.bezig, afstand: o.afstand });
+  gaNaar(o.nr);
+  s.verstreken = o.verstreken; s.doel = o.doel; if (opname) opname.laatst = Math.floor(o.bezig);
+  beginPauze("Je onderbroken training staat klaar. Verbind de loopband en tik op Verder.");
+}
+
+// ==== training kiezen ============================================================
+let dag = new Date(), lijst = [], vraagNr = 0;
+async function laadDag() {
+  const nr = ++vraagNr, vandaag = isoDag(dag) === isoDag(new Date());
+  el("datum").textContent = `${vandaag ? "Vandaag" : DAGEN[dag.getDay()]} ${String(dag.getDate()).padStart(2, "0")}-${String(dag.getMonth() + 1).padStart(2, "0")}`;
+  lijst = [];
+  vulKeuze("Trainingen ophalen...");
+  let fout = "";
+  try { lijst = await haalTrainingen(dag); } catch (f) { fout = f.message; }
+  if (nr !== vraagNr) return;
+  vulKeuze(fout || (lijst.length ? "" : "Geen looptraining op deze dag"));
+  if (!actief() && !onderbroken) {
+    if (lijst.length) { el("keuze").value = "0"; kies(); }
+    else if (s.blokken.length && s.blokken[0].bron && s.toestand !== "gedaan" && s.bezig < 1) { laad([], true); }
+  }
+}
+function vulKeuze(melding) {
+  const k = el("keuze");
+  k.textContent = "";
+  const optie = (waarde, tekst) => { const o = document.createElement("option"); o.value = waarde; o.textContent = tekst; k.appendChild(o); };
+  if (melding) optie("", melding);
+  lijst.forEach((t, i) => optie(String(i), t.naam));
+  optie("vrij", "Vrij lopen (zelf regelen)");
+  optie("proef", "Proefrit (traag, om te testen)");
+  k.value = melding ? "" : "0";
+}
+function kies() {
+  const w = el("keuze").value;
+  if (actief() || w === "") return;
+  onderbroken = null;
+  if (w === "vrij") laad(vrijBlokken(), true);
+  else if (w === "proef") laad(proefritBlokken(), false);
+  else if (lijst[Number(w)]) laad(lijst[Number(w)].blokken, true);
+}
+
+// ==== scherm =====================================================================
+const zwaarteVan = (b, v) => b.zwaarte !== null ? b.zwaarte : b.helling ? 0.76 + 0.024 * b.helling : v / 16;
+const kleurVan = (z, gedaan) => { const zone = ZONES.find(([tot]) => z < tot) || ZONES[ZONES.length - 1]; return zone[gedaan ? 2 : 1]; };
+let audio = null, gepiept = "", getekend = "";
+function piep() {
+  if (!audio) return;
+  try {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = 880; g.gain.value = 0.4; o.connect(g); g.connect(audio.destination);
+    o.start(); o.stop(audio.currentTime + 0.15);
+  } catch (fout) { /* geen geluid is niet erg */ }
+}
+
+function teken() {
+  const blokken = s.blokken, nr = Math.min(s.nr, Math.max(0, blokken.length - 1)), b = blokken[nr];
+  const met = (id, tekst) => { if (el(id).textContent !== tekst) el(id).textContent = tekst; };
+  met("verbind", band.verbonden ? "Loopband ✓" : herverbindt ? "Zoeken..." : "Verbind loopband");
+  el("verbind").className = band.verbonden ? "groen" : herverbindt ? "oranje" : "blauw";
+  met("hartknop", hart.verbonden ? "Hartslag ✓" : "Hartslag");
+  met("melding", s.melding);
+  met("snelheid", band.verbonden ? komma(band.snelheid) : "-");
+  met("tempo", band.verbonden ? tempo(band.snelheid) : "-");
+  met("helling", band.verbonden ? band.helling.toFixed(0) : "-");
+  const h = bpm();
+  met("hart", h ? String(h) : "-");
+  met("harttitel", h && b && b.hartslag ? `hartslag, doel ${b.hartslag}` : "hartslag");
+  if (h && b && b.hartslag) { const [laag, hoog] = b.hartslag.split("-").map(Number); el("hart").style.color = h < laag ? "#2f7fe0" : h > hoog ? "#ef7d1a" : "#3fc97a"; }
+  else el("hart").style.color = "";
+  met("afstand", komma(s.afstand, 2));
+  met("bezig", klok(Math.floor(s.bezig)));
+
+  const snelheden = [];
+  let vorige = band.min;
+  for (const x of blokken) { vorige = doelVan(x, vorige); snelheden.push(vorige); }
+  if (b) {
+    const rest = b.duur - s.verstreken;
+    const vrij = b.naam === "Vrij lopen";
+    met("bloknaam", `${nr + 1}/${blokken.length}  ${b.naam}`);
+    met("tijd", vrij ? klok(Math.floor(s.verstreken)) : klok(rest));
+    met("doel", `${komma(s.doel)} km/u · ${tempo(s.doel)} /km`);
+    met("info", `helling ${s.doelHelling} %${b.hartslag ? " · doel hartslag " + b.hartslag : ""}` +
+      (vrij ? "" : ` · nog ${klok(blokken.slice(nr).reduce((t, x) => t + x.duur, 0) - s.verstreken)} in totaal`));
+    // piepjes in de laatste 5 seconden voor de band verandert
+    let oranje = false;
+    if (s.toestand === "loopt" && rest > 0 && rest <= 5) {
+      const n = blokken[nr + 1];
+      if (!n || doelVan(n, s.doel) !== s.doel || n.helling !== s.doelHelling) {
+        oranje = true;
+        const tel = `${nr}/${Math.ceil(rest)}`;
+        if (tel !== gepiept) { gepiept = tel; piep(); }
+      }
+    }
+    el("tijd").style.color = oranje ? "#c77700" : "";
+  } else { met("bloknaam", "Geen training gekozen"); met("tijd", "-"); met("doel", ""); met("info", ""); }
+
+  el("start").disabled = !(band.verbonden && blokken.length && s.toestand !== "start" && s.toestand !== "loopt");
+  met("start", s.toestand === "pauze" ? "Verder" : "Start");
+  el("pauze").disabled = !(s.toestand === "start" || s.toestand === "loopt");
+  el("volgblok").disabled = !((s.toestand === "loopt" || s.toestand === "pauze") && s.nr + 1 < blokken.length);
+  for (const id of ["keuze", "vorige", "dagna", "account"]) el(id).disabled = actief();
+  el("hervat").hidden = !onderbroken;
+  el("versturen").hidden = !((opname && s.toestand !== "loopt" && s.toestand !== "start") || lees("ritten", []).length);
+  tekenLijst(blokken, snelheden, nr);
+  tekenGrafiek(blokken, snelheden, nr);
+}
+
+let lijstBeeld = "";
+function tekenLijst(blokken, snelheden, nr) {
+  const volgende = blokken.slice(nr + 1, nr + 4).map((x, i) => [x, snelheden[nr + 1 + i]]);
+  const beeld = JSON.stringify(volgende.map(([x, v]) => [x.duur, v, x.helling]));
+  if (beeld === lijstBeeld) return;
+  lijstBeeld = beeld;
+  el("volgende").textContent = "";
+  for (const [x, v] of volgende) {
+    const rij = document.createElement("div"), streep = document.createElement("i"), tekst = document.createElement("span");
+    rij.className = "volgend";
+    streep.style.background = kleurVan(zwaarteVan(x, v), false);
+    tekst.textContent = `${klok(x.duur)}   ${komma(v)} km/u · ${tempo(v)} /km${x.helling ? " · " + x.helling + " %" : ""}`;
+    rij.appendChild(streep); rij.appendChild(tekst); el("volgende").appendChild(rij);
+  }
+}
+
+function tekenGrafiek(blokken, snelheden, nr) {
+  const c = el("grafiek");
+  if (!c.getContext) return;
+  const breed = c.clientWidth, hoog = c.clientHeight, totaal = blokken.reduce((t, x) => t + x.duur, 0);
+  const vrij = blokken.length && blokken[0].naam === "Vrij lopen";
+  c.hidden = vrij || !totaal;
+  if (vrij || !totaal || breed < 50) return;
+  const plaats = s.toestand === "gedaan" ? totaal : blokken.slice(0, nr).reduce((t, x) => t + x.duur, 0) + s.verstreken;
+  const beeld = JSON.stringify([snelheden, totaal, nr, s.toestand === "gedaan", breed, Math.round(plaats / totaal * breed)]);
+  if (beeld === getekend) return;
+  getekend = beeld;
+  const punt = window.devicePixelRatio || 1;
+  c.width = breed * punt; c.height = hoog * punt;
+  const g = c.getContext("2d");
+  g.scale(punt, punt);
+  const zwaartes = blokken.map((x, i) => zwaarteVan(x, snelheden[i])), hoogste = Math.max(1.05, ...zwaartes);
+  const bodem = hoog - 6, ruimte = hoog - 18;
+  let x0 = 1;
+  blokken.forEach((x, i) => {
+    const w = x.duur / totaal * (breed - 2), h = Math.max(0.12, zwaartes[i] / hoogste) * ruimte;
+    g.fillStyle = kleurVan(zwaartes[i], s.toestand === "gedaan" || i < nr);
+    g.fillRect(x0 + 0.5, bodem - h, Math.max(w - 1, 2), h);
+    x0 += w;
+  });
+  g.fillStyle = "#f2f4f7";
+  g.fillRect(Math.max(1, Math.min(plaats / totaal * (breed - 2), breed - 4)), 4, 3, hoog - 8);
+}
+
+// ==== knoppen =====================================================================
+let slot = null;
+async function schermAanHouden() {
+  try { if (navigator.wakeLock) slot = await navigator.wakeLock.request("screen"); }
+  catch (fout) { log("scherm aanhouden lukt niet: " + fout.message); }
+}
+
+el("verbind").addEventListener("click", verbind);
+el("hartknop").addEventListener("click", verbindHart);
+el("keuze").addEventListener("change", kies);
+el("vorige").addEventListener("click", () => { dag.setDate(dag.getDate() - 1); laadDag(); });
+el("dagna").addEventListener("click", () => { dag.setDate(dag.getDate() + 1); laadDag(); });
+el("hervat").addEventListener("click", hervat);
+el("start").addEventListener("click", () => {
+  if (!audio && window.AudioContext) audio = new AudioContext();
+  if (audio && audio.resume) audio.resume();
+  schermAanHouden();
+  el("vraagtekst").textContent = `Ga op de zijkanten van de band staan.\nVeiligheidssleutel aan je kleding.\n\nDe band gaat naar ${komma(s.doel)} km/u.`;
+  el("vraag").hidden = false;
+});
+el("ja").addEventListener("click", () => { el("vraag").hidden = true; start(); });
+el("nee").addEventListener("click", () => { el("vraag").hidden = true; });
+el("pauze").addEventListener("click", pauze);
+el("stop").addEventListener("click", () => { el("vraag").hidden = true; stop(); });
+el("volgblok").addEventListener("click", () => { if (s.nr + 1 < s.blokken.length) gaNaar(s.nr + 1); });
+el("sneller").addEventListener("click", () => sneller(0.2));
+el("trager").addEventListener("click", () => sneller(-0.2));
+el("steiler").addEventListener("click", () => steiler(1));
+el("vlakker").addEventListener("click", () => steiler(-1));
+el("versturen").addEventListener("click", () => { if (actief() && opname) { stop("Training beëindigd."); s.toestand = "gedaan"; zet("bezig", null); } rondAf(); verstuur(); });
+el("kopieer").addEventListener("click", async () => {
+  const tekst = `Loopband gsm\n${navigator.userAgent}\n\n` + regels.join("\n");
+  try { await navigator.clipboard.writeText(tekst); el("kopieer").textContent = "Gekopieerd. Plak het in een bericht."; }
+  catch (fout) { el("verslag").textContent = tekst; el("kopieer").textContent = "Kopiëren lukt niet. Selecteer de tekst hieronder."; }
+});
+el("account").addEventListener("click", () => {
+  const a = account();
+  el("atleet").value = a ? a.atleet : "";
+  el("sleutel").value = "";
+  el("accountmelding").textContent = a ? "Aangemeld." : "";
+  el("aanmelden").hidden = false;
+});
+el("sluit").addEventListener("click", () => { el("aanmelden").hidden = true; });
+el("afmeld").addEventListener("click", () => { zet("account", null); el("sleutel").value = ""; el("accountmelding").textContent = "Afgemeld. De sleutel is gewist."; laadDag(); });
+el("bewaar").addEventListener("click", async () => {
+  const atleet = el("atleet").value.trim(), sleutelTekst = el("sleutel").value.trim();
+  if (!atleet || !sleutelTekst) { el("accountmelding").textContent = "Vul allebei de vakjes in."; return; }
+  el("accountmelding").textContent = "Even controleren...";
+  try {
+    const r = await fetch(`${SITE}/athlete/${encodeURIComponent(atleet)}/events?oldest=2026-01-01&newest=2026-01-01`,
+      { headers: { Authorization: "Basic " + btoa("API_KEY:" + sleutelTekst) } });
+    if (!r.ok) { el("accountmelding").textContent = "intervals.icu weigert deze gegevens. Kijk ze nog eens na."; return; }
+  } catch (fout) { el("accountmelding").textContent = "Geen verbinding met intervals.icu."; return; }
+  zet("account", { atleet, sleutel: sleutelTekst });
+  el("sleutel").value = ""; el("aanmelden").hidden = true;
+  laadDag(); verstuur();
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { paginaWeg(); return; }
+  log("pagina weer op het scherm");
+  terug = performance.now();
+  if (band.toestel) schermAanHouden();
+  if (verloren && !band.verbonden) herverbind();
+});
+window.addEventListener("beforeunload", e => { bewaarStand(); if (actief()) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("pagehide", bewaarStand);
+
+setInterval(() => { tik().catch(fout => { log("fout in regelaar: " + fout.message); alarm("FOUT IN HET PROGRAMMA - DRUK OP STOP OP DE BAND"); stop("Gestopt door een fout."); }); }, 200);
+setInterval(teken, 200);
+setInterval(() => {
+  if (actief()) bewaarStand();
+  // al 10 minuten niet meer gelopen: de training is af
+  if (opname && !actief() && !onderbroken && performance.now() - opnameOp > 600000) rondAf();
+  if (hart.toestel && !hart.verbonden && !hart.bezig && !document.hidden && s.toestand !== "start" && s.toestand !== "loopt") {
+    hart.bezig = true;
+    koppelHart().catch(() => {}).then(() => { hart.bezig = false; });
+  }
+}, 5000);
+
+el("verslag").textContent = regels.slice(-150).join("\n");
+if (!onderbroken) rondAf();          // een rit van vroeger die nog niet klaargezet was
+if (!navigator.bluetooth) { el("verbind").disabled = true; s.melding = "Deze browser kan geen bluetooth. Open de pagina in Chrome op Android."; }
+if (!account()) el("account").click();
+laadDag();
+verstuur();
+</script>
+</body>
+</html>
