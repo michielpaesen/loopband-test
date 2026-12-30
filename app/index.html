@@ -21,6 +21,12 @@
   select, input { width: 100%; padding: 11px; background: #1c222b; }
   #datum { flex: 1; text-align: center; align-self: center; font-weight: 600; }
   #alarm { position: sticky; top: 0; z-index: 7; background: #c62828; font-size: 1.3rem; font-weight: 700; padding: 14px; border-radius: 10px; margin-bottom: 8px; }
+  #kop { width: 100%; display: flex; gap: 10px; align-items: center; padding: 9px 12px; margin-bottom: 6px; background: #1c222b; }
+  #koptekst { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  #kop.blauw { background: #2563eb; } #kop.oranje { background: #c77700; }
+  #kopband, #kophart { color: #8a929e; font-size: .9rem; }
+  #kopband.aan { color: #3fc97a; } #kophart.aan { color: #ff5d6c; }
+  .blauw #kopband, .oranje #kopband, .blauw #kophart, .oranje #kophart { color: #fff; }
   #melding { color: #f5c063; margin-bottom: 6px; }
   #melding:empty { margin: 0; }
   .cijfers { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 8px; }
@@ -51,17 +57,7 @@
 <body>
 <div id="alarm" hidden></div>
 
-<div class="rij">
-  <button id="verbind" class="blauw">Verbind loopband</button>
-  <button id="hartknop">Hartslag</button>
-  <button id="account" class="smal" aria-label="Account">&#9881;</button>
-</div>
-<div class="rij">
-  <button id="vorige" class="smal" aria-label="Vorige dag">&#9664;</button>
-  <span id="datum"></span>
-  <button id="dagna" class="smal" aria-label="Volgende dag">&#9654;</button>
-</div>
-<div class="rij"><select id="keuze" aria-label="Training"></select></div>
+<button id="kop" aria-haspopup="dialog"><span id="koptekst">Kies training</span><span id="kopband">&#9675; band</span><span id="kophart">&#9829;</span><span>&#9662;</span></button>
 <button id="hervat" class="oranje" hidden style="width:100%;margin-bottom:8px">Verder met je onderbroken training</button>
 <div id="melding"></div>
 
@@ -103,6 +99,21 @@
   </div>
   <button id="stop" class="rood">STOP</button>
 </div>
+
+<div id="paneel" class="venster" hidden><div>
+<div class="rij">
+  <button id="verbind" class="blauw">Verbind loopband</button>
+  <button id="hartknop">Hartslag</button>
+  <button id="account" class="smal" aria-label="Account">&#9881;</button>
+</div>
+<div class="rij">
+  <button id="vorige" class="smal" aria-label="Vorige dag">&#9664;</button>
+  <span id="datum"></span>
+  <button id="dagna" class="smal" aria-label="Volgende dag">&#9654;</button>
+</div>
+<div class="rij"><select id="keuze" aria-label="Training"></select></div>
+<button id="paneeldicht" style="width:100%">Sluiten</button>
+</div></div>
 
 <div id="vraag" class="venster" hidden><div>
   <p id="vraagtekst"></p>
@@ -198,7 +209,7 @@ function blokkenUit(doc) {
 const account = () => lees("account", null);
 function kop() {
   const a = account();
-  if (!a) throw new Error("Niet aangemeld bij intervals.icu. Tik op het tandwiel.");
+  if (!a) throw new Error("Niet aangemeld bij intervals.icu. Tik bovenaan en dan op het tandwiel.");
   return { Authorization: "Basic " + btoa("API_KEY:" + a.sleutel) };
 }
 
@@ -336,7 +347,7 @@ async function herverbind() {
     catch (fout) { log(`opnieuw verbinden mislukt (${poging}/5): ${fout.message}`); }
   }
   herverbindt = false;
-  if (!band.verbonden) s.melding = "Opnieuw verbinden lukt niet. Tik op Verbind loopband.";
+  if (!band.verbonden) s.melding = "Opnieuw verbinden lukt niet. Tik bovenaan op de knop en dan op Verbind loopband.";
 }
 
 async function verbind() {
@@ -800,6 +811,7 @@ function hervat() {
   const o = onderbroken;
   if (!o) return;
   onderbroken = null;
+  gekozen = "Onderbroken training";
   Object.assign(s, { blokken: o.blokken, onthoud: true, toestand: "stil", bezig: o.bezig, afstand: o.afstand });
   gaNaar(o.nr);
   s.verstreken = o.verstreken; s.doel = o.doel; if (opname) opname.laatst = Math.floor(o.bezig);
@@ -807,11 +819,12 @@ function hervat() {
 }
 
 // ==== training kiezen ============================================================
-let dag = new Date(), lijst = [], vraagNr = 0;
+let dag = new Date(), lijst = [], vraagNr = 0, gekozen = "", ooitVerbonden = false;
 async function laadDag() {
   const nr = ++vraagNr, vandaag = isoDag(dag) === isoDag(new Date());
   el("datum").textContent = `${vandaag ? "Vandaag" : DAGEN[dag.getDay()]} ${String(dag.getDate()).padStart(2, "0")}-${String(dag.getMonth() + 1).padStart(2, "0")}`;
   lijst = [];
+  if (!actief() && !onderbroken) gekozen = "";
   vulKeuze("Trainingen ophalen...");
   let fout = "";
   try { lijst = await haalTrainingen(dag); } catch (f) { fout = f.message; }
@@ -836,6 +849,7 @@ function kies() {
   const w = el("keuze").value;
   if (actief() || w === "") return;
   onderbroken = null;
+  gekozen = w === "vrij" ? "Vrij lopen" : w === "proef" ? "Proefrit" : lijst[Number(w)] ? lijst[Number(w)].naam : "";
   if (w === "vrij") laad(vrijBlokken(), true);
   else if (w === "proef") laad(proefritBlokken(), false);
   else if (lijst[Number(w)]) laad(lijst[Number(w)].blokken, true);
@@ -860,6 +874,12 @@ function teken() {
   met("verbind", band.verbonden ? "Loopband ✓" : herverbindt ? "Zoeken..." : "Verbind loopband");
   el("verbind").className = band.verbonden ? "groen" : herverbindt ? "oranje" : "blauw";
   met("hartknop", hart.verbonden ? "Hartslag ✓" : "Hartslag");
+  ooitVerbonden = ooitVerbonden || band.verbonden;
+  met("koptekst", `${el("datum").textContent} · ${gekozen || "kies training"}`);
+  met("kopband", band.verbonden ? "● band" : herverbindt ? "zoeken..." : "○ verbind");
+  el("kopband").className = band.verbonden ? "aan" : "";
+  el("kophart").className = hart.verbonden ? "aan" : "";
+  el("kop").className = band.verbonden ? "" : herverbindt || ooitVerbonden ? "oranje" : "blauw";
   met("melding", s.melding);
   met("snelheid", band.verbonden ? komma(band.snelheid) : "-");
   met("tempo", band.verbonden ? tempo(band.snelheid) : "-");
@@ -958,9 +978,11 @@ async function schermAanHouden() {
   catch (fout) { log("scherm aanhouden lukt niet: " + fout.message); }
 }
 
+el("kop").addEventListener("click", () => { el("paneel").hidden = false; });
+el("paneeldicht").addEventListener("click", () => { el("paneel").hidden = true; });
 el("verbind").addEventListener("click", verbind);
 el("hartknop").addEventListener("click", verbindHart);
-el("keuze").addEventListener("change", kies);
+el("keuze").addEventListener("change", () => { kies(); el("paneel").hidden = true; });
 el("vorige").addEventListener("click", () => { dag.setDate(dag.getDate() - 1); laadDag(); });
 el("dagna").addEventListener("click", () => { dag.setDate(dag.getDate() + 1); laadDag(); });
 el("hervat").addEventListener("click", hervat);
@@ -969,12 +991,13 @@ el("start").addEventListener("click", () => {
   if (audio && audio.resume) audio.resume();
   schermAanHouden();
   el("vraagtekst").textContent = `Ga op de zijkanten van de band staan.\nVeiligheidssleutel aan je kleding.\n\nDe band gaat naar ${komma(s.doel)} km/u.`;
+  el("paneel").hidden = true;
   el("vraag").hidden = false;
 });
 el("ja").addEventListener("click", () => { el("vraag").hidden = true; start(); });
 el("nee").addEventListener("click", () => { el("vraag").hidden = true; });
 el("pauze").addEventListener("click", pauze);
-el("stop").addEventListener("click", () => { el("vraag").hidden = true; stop(); });
+el("stop").addEventListener("click", () => { el("paneel").hidden = true; el("vraag").hidden = true; stop(); });
 el("volgblok").addEventListener("click", () => { if (s.nr + 1 < s.blokken.length) gaNaar(s.nr + 1); });
 el("sneller").addEventListener("click", () => sneller(0.2));
 el("trager").addEventListener("click", () => sneller(-0.2));
